@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { isRateLimitError, PAGE_SIZE } from '../../api/launches';
 import { Pagination } from '../../components/Pagination';
@@ -54,6 +54,15 @@ export function LaunchesPage({
   const resultsRef = useRef<HTMLElement>(null);
   const pageCount = data ? Math.ceil(data.totalCount / PAGE_SIZE) : 0;
 
+  // A page past the end, from an old link or after removing the last favourite
+  // on a page: move to the last page, so the list, summary and pagination match
+  const lastPage = Math.max(pageCount, 1);
+  useEffect(() => {
+    if (data && filters.page > lastPage) {
+      onFiltersChange({ page: lastPage });
+    }
+  }, [data, lastPage, filters.page, onFiltersChange]);
+
   // Search once typing stops, and only with 3 or more characters
   const applySearch = useDebouncedCallback((text: string) => {
     const search = text.trim();
@@ -97,18 +106,17 @@ export function LaunchesPage({
         onAction={() => onViewChange('all')}
       />
     );
-  } else if (data) {
-    results =
-      data.launches.length > 0 ? (
-        <LaunchGrid launches={data.launches} />
-      ) : (
-        <StateMessage
-          title="No launches match your search"
-          message="Try another mission name or year."
-          actionLabel="Clear filters"
-          onAction={clearFilters}
-        />
-      );
+  } else if (data && data.launches.length > 0) {
+    results = <LaunchGrid launches={data.launches} />;
+  } else if (data?.totalCount === 0) {
+    results = (
+      <StateMessage
+        title="No launches match your search"
+        message="Try another mission name or year."
+        actionLabel="Clear filters"
+        onAction={clearFilters}
+      />
+    );
   } else if (error && !isFetching) {
     const isRateLimited = isRateLimitError(error);
     results = (
@@ -127,7 +135,8 @@ export function LaunchesPage({
       />
     );
   } else {
-    // Also while Retry loads again, so the old error doesn't stay on screen
+    // Loading. Also while Retry loads again, so the old error doesn't stay on
+    // screen, and on a page past the end until the last page shows
     results = <LaunchGridSkeleton />;
   }
 
@@ -162,7 +171,9 @@ export function LaunchesPage({
         {results}
       </section>
 
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5 text-[13px] text-text-muted">
+      {/* Wide screens: the count on the left, the pages in the centre (the empty
+          third column keeps them there). Narrower: both centred, one above the other */}
+      <div className="mt-8 flex flex-col items-center gap-4 border-t border-border pt-5 text-[13px] text-text-muted lg:grid lg:grid-cols-[1fr_auto_1fr]">
         {/* A live status, so screen readers read out the new count */}
         <output>{data && getSummary(filters.page, data.totalCount)}</output>
         {pageCount > 1 && (
@@ -172,15 +183,6 @@ export function LaunchesPage({
             onPageChange={handlePageChange}
           />
         )}
-        <p>
-          Data source:{' '}
-          <a
-            href="https://thespacedevs.com"
-            className="text-accent underline underline-offset-2 hover:text-accent-hover"
-          >
-            The Space Devs
-          </a>
-        </p>
       </div>
     </>
   );

@@ -55,14 +55,16 @@ function fakeApi() {
   });
 }
 
-/** A fake API with 30 launches: NROL-53 leads page 1, Crew-9 page 2 */
+/** A fake API with 30 launches on 3 pages: Crew-9 leads page 2, NROL-53 the others */
 function pagedApi() {
   return vi.fn<typeof fetch>(async (input) => {
-    const offset = new URL(String(input)).searchParams.get('offset');
-    return jsonResponse({
-      count: 30,
-      results: offset === '12' ? [crew9] : [nrol53],
-    });
+    const offset = Number(new URL(String(input)).searchParams.get('offset'));
+    let results = offset === 12 ? [crew9] : [nrol53];
+    // Like the real API: a page past the end has no results, but the same count
+    if (offset >= 30) {
+      results = [];
+    }
+    return jsonResponse({ count: 30, results });
   });
 }
 
@@ -376,5 +378,46 @@ describe('App', () => {
 
     expect(screen.getByRole('article', { name: 'Crew-9' })).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('moves a page past the end, e.g. from an old link, to the last page', async () => {
+    window.history.replaceState(null, '', '/?page=99');
+    const fetchMock = pagedApi();
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderApp();
+
+    expect(
+      await screen.findByRole('article', { name: 'NROL-53' }),
+    ).toBeInTheDocument();
+    expect(window.location.search).toBe('?page=3');
+    expect(lastRequestParams(fetchMock).get('offset')).toBe('24');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Showing 25–30 of 30 launches',
+    );
+  });
+
+  it('goes to the last page when the only favourite on a page is removed', async () => {
+    // 13 favourites: 12 on page 1, the 13th alone on page 2
+    const favourites = Array.from({ length: 13 }, (_, index) => ({
+      ...mapLaunch(nrol53),
+      id: `launch-${index + 1}`,
+      missionName: `Starlink ${index + 1}`,
+    }));
+    useFavouritesStore.setState({ favourites });
+    window.history.replaceState(null, '', '/?view=favourites&page=2');
+    vi.stubGlobal('fetch', fakeApi());
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Favourite Starlink 13' }),
+    );
+
+    expect(screen.getAllByRole('article')).toHaveLength(12);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Showing 1–12 of 12 launches',
+    );
+    expect(window.location.search).toBe('?view=favourites');
   });
 });

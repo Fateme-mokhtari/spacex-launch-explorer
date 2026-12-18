@@ -58,8 +58,11 @@ describe('Pagination', () => {
     expect(screen.getByRole('button', { name: 'Next page' })).toBeEnabled();
   });
 
-  it('disables Next on the last page', () => {
-    renderPagination(3, 3);
+  it.each([
+    { page: 3, case: 'on the last page' },
+    { page: 5, case: 'past the last page' },
+  ])('disables Next $case', ({ page }) => {
+    renderPagination(page, 3);
 
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
