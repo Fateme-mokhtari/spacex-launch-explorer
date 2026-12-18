@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import type { ApiLaunch } from './api/types';
 import { App } from './App';
@@ -18,11 +18,43 @@ const nrol53: ApiLaunch = {
   pad: { location: { name: 'Vandenberg SFB, CA, USA' } },
 };
 
+const crew9: ApiLaunch = {
+  ...nrol53,
+  id: 'crew-9',
+  name: 'Falcon 9 Block 5 | Crew-9',
+  net: '2024-09-28T17:17:21Z',
+  image: 'https://example.com/crew-9.jpg',
+  mission: { name: 'Crew-9' },
+  mission_patches: [],
+  pad: { location: { name: 'Cape Canaveral SFS, FL, USA' } },
+};
+
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+}
+
+/** A fake API with both launches above, filtered by search and year like the real one */
+function fakeApi() {
+  return vi.fn<typeof fetch>(async (input) => {
+    const params = new URL(String(input)).searchParams;
+    const search = params.get('search')?.toLowerCase();
+    const from = params.get('net__gte');
+    const to = params.get('net__lt');
+    const results = [nrol53, crew9].filter(
+      (launch) =>
+        (!search || launch.name.toLowerCase().includes(search)) &&
+        (!from || launch.net >= from) &&
+        (!to || launch.net < to),
+    );
+    return jsonResponse({ count: results.length, results });
+  });
+}
+
+function lastRequestParams(fetchMock: Mock<typeof fetch>) {
+  return new URL(String(fetchMock.mock.lastCall?.[0])).searchParams;
 }
 
 function renderApp() {
@@ -38,6 +70,11 @@ function renderApp() {
 }
 
 describe('App', () => {
+  beforeEach(() => {
+    // The filters live in the URL, so each test starts without any
+    window.history.replaceState(null, '', '/');
+  });
+
   it('loads SpaceX launches and shows each one as a card', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
@@ -102,5 +139,123 @@ describe('App', () => {
       await screen.findByRole('article', { name: 'NROL-53' }),
     ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows "Too many requests" when the rate limit is reached', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          jsonResponse({ detail: 'Request was throttled.' }, 429),
+        ),
+    );
+
+    renderApp();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many requests',
+    );
+  });
+
+  it('searches once typing stops, from 3 characters', async () => {
+    const fetchMock = fakeApi();
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole('article', { name: 'NROL-53' });
+    const searchBox = screen.getByRole('searchbox', {
+      name: 'Search by mission name',
+    });
+
+    await user.type(searchBox, 'Cr');
+    // Past the 500 ms wait: 2 characters send no request
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await user.type(searchBox, 'ew');
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('article', { name: 'NROL-53' }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('article', { name: 'Crew-9' })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(lastRequestParams(fetchMock).get('search')).toBe('Crew');
+    expect(window.location.search).toBe('?search=Crew');
+  });
+
+  it('filters by launch year', async () => {
+    const fetchMock = fakeApi();
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole('article', { name: 'NROL-53' });
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Year' }),
+      '2024',
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('article', { name: 'NROL-53' }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('article', { name: 'Crew-9' })).toBeInTheDocument();
+    const params = lastRequestParams(fetchMock);
+    expect(params.get('net__gte')).toBe('2024-01-01T00:00:00Z');
+    expect(params.get('net__lt')).toBe('2025-01-01T00:00:00Z');
+    expect(window.location.search).toBe('?year=2024');
+  });
+
+  it('restores the search and year from the URL after a refresh', async () => {
+    window.history.replaceState(null, '', '/?search=Crew&year=2024');
+    const fetchMock = fakeApi();
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderApp();
+
+    expect(
+      await screen.findByRole('article', { name: 'Crew-9' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('searchbox', { name: 'Search by mission name' }),
+    ).toHaveValue('Crew');
+    expect(screen.getByRole('combobox', { name: 'Year' })).toHaveValue('2024');
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(lastRequestParams(fetchMock).get('search')).toBe('Crew');
+  });
+
+  it('shows an empty state whose Clear filters button shows every launch again', async () => {
+    vi.stubGlobal('fetch', fakeApi());
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole('article', { name: 'NROL-53' });
+    const searchBox = screen.getByRole('searchbox', {
+      name: 'Search by mission name',
+    });
+
+    await user.type(searchBox, 'Apollo');
+
+    expect(
+      await screen.findByText('No launches match your search'),
+    ).toBeInTheDocument();
+
+    // Clear right after typing, while that search is still waiting to run
+    await user.type(searchBox, 's');
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+    expect(
+      await screen.findByRole('article', { name: 'NROL-53' }),
+    ).toBeInTheDocument();
+    // Past the 500 ms wait: the old search doesn't come back
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(searchBox).toHaveValue('');
+    expect(window.location.search).toBe('');
+    expect(
+      screen.getByRole('article', { name: 'NROL-53' }),
+    ).toBeInTheDocument();
   });
 });

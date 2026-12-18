@@ -1,10 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
-import { getLaunches } from '../../../api/launches';
+import { getLaunches, type LaunchFilters } from '../../../api/launches';
 
-export function useLaunches() {
+export function useLaunches(filters: LaunchFilters) {
   return useQuery({
-    queryKey: ['launches'],
-    queryFn: ({ signal }) => getLaunches(signal),
+    queryKey: ['launches', filters],
+    queryFn: ({ signal }) => getLaunches(filters, signal),
+    // Keep showing the current results while the new ones load
+    placeholderData: keepPreviousData,
   });
 }
