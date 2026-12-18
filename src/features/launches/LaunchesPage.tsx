@@ -1,11 +1,23 @@
 import { useState, type ReactNode } from 'react';
 
+import { PAGE_SIZE } from '../../api/launches';
+import { Pagination } from '../../components/Pagination';
 import { StateMessage } from '../../components/StateMessage';
 import { useDebouncedCallback } from '../../hooks/useDebouncedCallback';
 import { FilterBar } from './components/FilterBar';
 import { LaunchGrid, LaunchGridSkeleton } from './components/LaunchGrid';
 import { useLaunches } from './hooks/useLaunches';
 import { useLaunchFilters } from './hooks/useLaunchFilters';
+
+/** e.g. "Showing 13–24 of 138 launches" */
+function getSummary(page: number, totalCount: number) {
+  if (totalCount === 0) {
+    return 'No launches';
+  }
+  const first = (page - 1) * PAGE_SIZE + 1;
+  const last = Math.min(page * PAGE_SIZE, totalCount);
+  return `Showing ${first}–${last} of ${totalCount} ${totalCount === 1 ? 'launch' : 'launches'}`;
+}
 
 export function LaunchesPage() {
   const [filters, updateFilters] = useLaunchFilters();
@@ -15,6 +27,7 @@ export function LaunchesPage() {
   const [searchChangedLast, setSearchChangedLast] = useState(false);
   const { data, error, isFetching, isPlaceholderData, refetch } =
     useLaunches(filters);
+  const pageCount = data ? Math.ceil(data.totalCount / PAGE_SIZE) : 0;
 
   // Search once typing stops, and only with 3 or more characters
   const applySearch = useDebouncedCallback((text: string) => {
@@ -31,6 +44,11 @@ export function LaunchesPage() {
   function handleYearChange(year: number | undefined) {
     setSearchChangedLast(false);
     updateFilters({ year });
+  }
+
+  function handlePageChange(page: number) {
+    setSearchChangedLast(false);
+    updateFilters({ page });
   }
 
   function clearFilters() {
@@ -99,6 +117,26 @@ export function LaunchesPage() {
         className={`transition-opacity ${isPlaceholderData ? 'opacity-50' : ''}`}
       >
         {results}
+      </div>
+
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5 text-[13px] text-text-muted">
+        {data && <p>{getSummary(filters.page, data.totalCount)}</p>}
+        {pageCount > 1 && (
+          <Pagination
+            page={filters.page}
+            pageCount={pageCount}
+            onPageChange={handlePageChange}
+          />
+        )}
+        <p>
+          Data source:{' '}
+          <a
+            href="https://thespacedevs.com"
+            className="text-accent underline underline-offset-2 hover:text-accent-hover"
+          >
+            The Space Devs
+          </a>
+        </p>
       </div>
     </>
   );

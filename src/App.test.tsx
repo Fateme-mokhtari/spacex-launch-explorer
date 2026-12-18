@@ -53,6 +53,17 @@ function fakeApi() {
   });
 }
 
+/** A fake API with 30 launches: NROL-53 leads page 1, Crew-9 page 2 */
+function pagedApi() {
+  return vi.fn<typeof fetch>(async (input) => {
+    const offset = new URL(String(input)).searchParams.get('offset');
+    return jsonResponse({
+      count: 30,
+      results: offset === '12' ? [crew9] : [nrol53],
+    });
+  });
+}
+
 function lastRequestParams(fetchMock: Mock<typeof fetch>) {
   return new URL(String(fetchMock.mock.lastCall?.[0])).searchParams;
 }
@@ -257,5 +268,49 @@ describe('App', () => {
     expect(
       screen.getByRole('article', { name: 'NROL-53' }),
     ).toBeInTheDocument();
+  });
+
+  it('pages through launches and keeps the page in the URL', async () => {
+    const fetchMock = pagedApi();
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole('article', { name: 'NROL-53' });
+    expect(screen.getByText('Showing 1–12 of 30 launches')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Page 2' }));
+
+    expect(
+      await screen.findByRole('article', { name: 'Crew-9' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Showing 13–24 of 30 launches'),
+    ).toBeInTheDocument();
+    expect(lastRequestParams(fetchMock).get('offset')).toBe('12');
+    expect(window.location.search).toBe('?page=2');
+  });
+
+  it('opens the page from the URL and goes back to page 1 when the year changes', async () => {
+    window.history.replaceState(null, '', '/?page=2');
+    const fetchMock = pagedApi();
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    renderApp();
+
+    expect(
+      await screen.findByRole('article', { name: 'Crew-9' }),
+    ).toBeInTheDocument();
+    expect(lastRequestParams(fetchMock).get('offset')).toBe('12');
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Year' }),
+      '2026',
+    );
+
+    expect(
+      await screen.findByRole('article', { name: 'NROL-53' }),
+    ).toBeInTheDocument();
+    expect(lastRequestParams(fetchMock).get('offset')).toBe('0');
+    expect(window.location.search).toBe('?year=2026');
   });
 });
