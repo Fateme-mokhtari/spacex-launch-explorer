@@ -48,7 +48,7 @@ export async function getLaunches(
     signal,
   });
   if (!response.ok) {
-    // The status as the cause lets the page tell a rate limit (429) from other
+    // The status as the cause lets isRateLimitError tell a rate limit from other
     // errors. `cause` usually holds the original error, but a number is enough here.
     throw new Error(`Could not load launches (HTTP ${response.status})`, {
       cause: response.status,
@@ -58,4 +58,9 @@ export async function getLaunches(
   const data = (await response.json()) as ApiPaginatedResponse<ApiLaunch>;
   // Mapped before caching
   return { launches: data.results.map(mapLaunch), totalCount: data.count };
+}
+
+/** HTTP 429: the limit of 15 requests per hour is reached */
+export function isRateLimitError(error: Error) {
+  return error.cause === 429;
 }

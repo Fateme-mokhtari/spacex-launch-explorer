@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 
-import { PAGE_SIZE } from '../../api/launches';
+import { isRateLimitError, PAGE_SIZE } from '../../api/launches';
 import { Pagination } from '../../components/Pagination';
 import { StateMessage } from '../../components/StateMessage';
 import { useDebouncedCallback } from '../../hooks/useDebouncedCallback';
@@ -110,7 +110,7 @@ export function LaunchesPage({
         />
       );
   } else if (error && !isFetching) {
-    const isRateLimited = error.cause === 429;
+    const isRateLimited = isRateLimitError(error);
     results = (
       <StateMessage
         role="alert"
