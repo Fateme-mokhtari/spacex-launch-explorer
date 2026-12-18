@@ -7,5 +7,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // Undo vi.stubGlobal (e.g. a fake fetch) after each test
+    unstubGlobals: true,
   },
 });
