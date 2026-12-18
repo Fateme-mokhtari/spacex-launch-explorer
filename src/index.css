@@ -1,0 +1,40 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-background: #faf9f6;
+  --color-surface: #ffffff;
+  --color-muted-surface: #f2efe8;
+  --color-border: #e9e5dc;
+  --color-border-strong: #ddd8cc;
+  --color-text: #1c1a17;
+  --color-text-muted: #6b655c;
+  --color-accent: #c2410c;
+  --color-favourite: #d9480f;
+
+  /* Status badges: text colour on a light surface. Pending uses text-muted on muted-surface. */
+  --color-success: #2f6b2a;
+  --color-success-surface: #eaf2e6;
+  --color-failure: #a3321c;
+  --color-failure-surface: #fbeae5;
+  --color-partial-failure: #7a4f08;
+  --color-partial-failure-surface: #f6eedb;
+
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display:
+    'Space Grotesk Variable', 'Inter Variable', ui-sans-serif, system-ui,
+    sans-serif;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-background);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
