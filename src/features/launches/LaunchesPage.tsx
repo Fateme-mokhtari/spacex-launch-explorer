@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import { PAGE_SIZE } from '../../api/launches';
 import { Pagination } from '../../components/Pagination';
@@ -51,6 +51,7 @@ export function LaunchesPage({
     ? filterFavourites(favourites, filters)
     : apiData;
   const isLoadingNewResults = !isFavouritesView && isPlaceholderData;
+  const resultsRef = useRef<HTMLElement>(null);
   const pageCount = data ? Math.ceil(data.totalCount / PAGE_SIZE) : 0;
 
   // Search once typing stops, and only with 3 or more characters
@@ -73,6 +74,9 @@ export function LaunchesPage({
   function handlePageChange(page: number) {
     setSearchChangedLast(false);
     onFiltersChange({ page });
+    // The new page starts at the top, for keyboard and screen reader users too
+    resultsRef.current?.scrollIntoView({ block: 'start' });
+    resultsRef.current?.focus({ preventScroll: true });
   }
 
   function clearFilters() {
@@ -147,15 +151,20 @@ export function LaunchesPage({
       />
 
       {/* The old results stay, faded, while new ones load */}
-      <div
+      <section
+        ref={resultsRef}
+        aria-label="Launches"
         aria-busy={isLoadingNewResults}
-        className={`transition-opacity ${isLoadingNewResults ? 'opacity-50' : ''}`}
+        // -1: focused after a page change, but not a Tab stop
+        tabIndex={-1}
+        className={`scroll-mt-6 transition-opacity outline-none ${isLoadingNewResults ? 'opacity-50' : ''}`}
       >
         {results}
-      </div>
+      </section>
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5 text-[13px] text-text-muted">
-        {data && <p>{getSummary(filters.page, data.totalCount)}</p>}
+        {/* A live status, so screen readers read out the new count */}
+        <output>{data && getSummary(filters.page, data.totalCount)}</output>
         {pageCount > 1 && (
           <Pagination
             page={filters.page}
