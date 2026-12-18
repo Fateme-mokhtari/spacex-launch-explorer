@@ -8,6 +8,11 @@ const API_BASE_URL =
 
 export const PAGE_SIZE = 12;
 
+export interface LaunchFilters {
+  search: string;
+  year?: number;
+}
+
 export interface LaunchPage {
   launches: Launch[];
   /** Launches that match, across all pages */
@@ -15,7 +20,10 @@ export interface LaunchPage {
 }
 
 /** The latest SpaceX launches up to now, newest first. */
-export async function getLaunches(signal?: AbortSignal): Promise<LaunchPage> {
+export async function getLaunches(
+  { search, year }: LaunchFilters,
+  signal?: AbortSignal,
+): Promise<LaunchPage> {
   const params = new URLSearchParams({
     // Launch service provider
     lsp__name: 'SpaceX',
@@ -25,12 +33,23 @@ export async function getLaunches(signal?: AbortSignal): Promise<LaunchPage> {
     ordering: '-net',
     limit: String(PAGE_SIZE),
   });
+  if (search) {
+    params.set('search', search);
+  }
+  if (year) {
+    params.set('net__gte', `${year}-01-01T00:00:00Z`);
+    params.set('net__lt', `${year + 1}-01-01T00:00:00Z`);
+  }
 
   const response = await fetch(`${API_BASE_URL}/launch/?${params.toString()}`, {
     signal,
   });
   if (!response.ok) {
-    throw new Error(`Could not load launches (HTTP ${response.status})`);
+    // The status as the cause lets the page tell a rate limit (429) from other
+    // errors. `cause` usually holds the original error, but a number is enough here.
+    throw new Error(`Could not load launches (HTTP ${response.status})`, {
+      cause: response.status,
+    });
   }
 
   const data = (await response.json()) as ApiPaginatedResponse<ApiLaunch>;
