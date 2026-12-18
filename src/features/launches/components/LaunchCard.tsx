@@ -1,6 +1,7 @@
 import { MapPin, Rocket } from 'lucide-react';
 import { useId } from 'react';
 
+import { FavouriteButton } from '../../favourites/FavouriteButton';
 import type { Launch } from '../types';
 import { StatusBadge } from './StatusBadge';
 
@@ -43,6 +44,7 @@ export function LaunchCard({ launch }: Props) {
             <StatusBadge status={launch.status} />
           </div>
         </div>
+        <FavouriteButton launch={launch} />
       </div>
 
       <div className="aspect-video overflow-hidden rounded-[14px] bg-muted-surface">

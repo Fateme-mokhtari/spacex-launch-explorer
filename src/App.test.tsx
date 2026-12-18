@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import type { ApiLaunch } from './api/types';
 import { App } from './App';
+import { useFavouritesStore } from './features/favourites/favouritesStore';
+import { mapLaunch } from './features/launches/mapLaunch';
 
 // Based on a real launch (NROL-53), trimmed to the fields the app uses
 const nrol53: ApiLaunch = {
@@ -84,6 +86,8 @@ describe('App', () => {
   beforeEach(() => {
     // The filters live in the URL, so each test starts without any
     window.history.replaceState(null, '', '/');
+    useFavouritesStore.setState({ favourites: [] });
+    localStorage.clear();
   });
 
   it('loads SpaceX launches and shows each one as a card', async () => {
@@ -312,5 +316,59 @@ describe('App', () => {
     ).toBeInTheDocument();
     expect(lastRequestParams(fetchMock).get('offset')).toBe('0');
     expect(window.location.search).toBe('?year=2026');
+  });
+
+  it('saves a favourite and filters the Favourites tab without API calls', async () => {
+    window.history.replaceState(null, '', '/?year=2024');
+    const fetchMock = fakeApi();
+    vi.stubGlobal('fetch', fetchMock);
+    const user = userEvent.setup();
+    renderApp();
+    const card = await screen.findByRole('article', { name: 'Crew-9' });
+
+    await user.click(
+      within(card).getByRole('button', { name: 'Favourite Crew-9' }),
+    );
+    expect(
+      within(card).getByRole('button', { name: 'Favourite Crew-9' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // The new tab opens without the year
+    await user.click(screen.getByRole('button', { name: 'Favourites · 1' }));
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Favourites' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Year' })).toHaveValue('');
+    expect(window.location.search).toBe('?view=favourites');
+    expect(screen.getByRole('article', { name: 'Crew-9' })).toBeInTheDocument();
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Year' }),
+      '2026',
+    );
+    expect(
+      screen.getByText('No launches match your search'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+    await user.click(screen.getByRole('button', { name: 'Favourite Crew-9' }));
+    expect(screen.getByText('No favourites yet')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Favourites · 0' }),
+    ).toBeInTheDocument();
+    // Only the first page of all launches was loaded
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('shows saved favourites after a refresh without calling the API', () => {
+    window.history.replaceState(null, '', '/?view=favourites');
+    useFavouritesStore.setState({ favourites: [mapLaunch(crew9)] });
+    const fetchMock = fakeApi();
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderApp();
+
+    expect(screen.getByRole('article', { name: 'Crew-9' })).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -12,11 +12,19 @@ export const LAUNCH_YEARS = Array.from(
   (_, index) => CURRENT_YEAR - index,
 );
 
-function readFiltersFromUrl(): LaunchFilters {
+export type LaunchView = 'all' | 'favourites';
+
+/** The API filters, plus which tab is open */
+export interface UrlFilters extends LaunchFilters {
+  view: LaunchView;
+}
+
+function readFiltersFromUrl(): UrlFilters {
   const params = new URLSearchParams(window.location.search);
   const year = Number(params.get('year'));
   const page = Number(params.get('page'));
   return {
+    view: params.get('view') === 'favourites' ? 'favourites' : 'all',
     search: params.get('search') ?? '',
     // Ignore a year the dropdown doesn't offer, e.g. from an edited link
     year: LAUNCH_YEARS.includes(year) ? year : undefined,
@@ -25,12 +33,15 @@ function readFiltersFromUrl(): LaunchFilters {
   };
 }
 
-/** Search, year and page, kept in the URL (e.g. ?search=crew&year=2024&page=2) so they survive a refresh. */
+/** View, search, year and page, kept in the URL (e.g. ?view=favourites&search=crew&page=2) so they survive a refresh. */
 export function useLaunchFilters() {
   const [filters, setFilters] = useState(readFiltersFromUrl);
 
   useEffect(() => {
     const params = new URLSearchParams();
+    if (filters.view === 'favourites') {
+      params.set('view', filters.view);
+    }
     if (filters.search) {
       params.set('search', filters.search);
     }
@@ -49,11 +60,15 @@ export function useLaunchFilters() {
     );
   }, [filters]);
 
-  function updateFilters(changes: Partial<LaunchFilters>) {
+  function updateFilters(changes: Partial<UrlFilters>) {
     setFilters((current) => {
       const next = { ...current, ...changes };
-      // A new search or year starts again at page 1
-      if (next.search !== current.search || next.year !== current.year) {
+      // A new view, search or year starts again at page 1
+      if (
+        next.view !== current.view ||
+        next.search !== current.search ||
+        next.year !== current.year
+      ) {
         next.page = 1;
       }
       return next;

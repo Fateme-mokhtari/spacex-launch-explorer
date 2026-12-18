@@ -4,10 +4,12 @@ import { PAGE_SIZE } from '../../api/launches';
 import { Pagination } from '../../components/Pagination';
 import { StateMessage } from '../../components/StateMessage';
 import { useDebouncedCallback } from '../../hooks/useDebouncedCallback';
+import { useFavouritesStore } from '../favourites/favouritesStore';
+import { filterFavourites } from '../favourites/filterFavourites';
 import { FilterBar } from './components/FilterBar';
 import { LaunchGrid, LaunchGridSkeleton } from './components/LaunchGrid';
 import { useLaunches } from './hooks/useLaunches';
-import { useLaunchFilters } from './hooks/useLaunchFilters';
+import type { LaunchView, UrlFilters } from './hooks/useLaunchFilters';
 
 /** e.g. "Showing 13–24 of 138 launches" */
 function getSummary(page: number, totalCount: number) {
@@ -19,21 +21,43 @@ function getSummary(page: number, totalCount: number) {
   return `Showing ${first}–${last} of ${totalCount} ${totalCount === 1 ? 'launch' : 'launches'}`;
 }
 
-export function LaunchesPage() {
-  const [filters, updateFilters] = useLaunchFilters();
+type Props = {
+  filters: UrlFilters;
+  onFiltersChange: (changes: Partial<UrlFilters>) => void;
+  onViewChange: (view: LaunchView) => void;
+};
+
+export function LaunchesPage({
+  filters,
+  onFiltersChange,
+  onViewChange,
+}: Props) {
+  const isFavouritesView = filters.view === 'favourites';
   // What's typed; filters.search only changes once typing stops
   const [searchText, setSearchText] = useState(filters.search);
   // So the spinner in the search box shows for a new search, not a new year
   const [searchChangedLast, setSearchChangedLast] = useState(false);
-  const { data, error, isFetching, isPlaceholderData, refetch } =
-    useLaunches(filters);
+  const {
+    data: apiData,
+    error,
+    isFetching,
+    isPlaceholderData,
+    refetch,
+  } = useLaunches(filters, { enabled: !isFavouritesView });
+  const favourites = useFavouritesStore((state) => state.favourites);
+
+  // Favourites are filtered here, without API calls
+  const data = isFavouritesView
+    ? filterFavourites(favourites, filters)
+    : apiData;
+  const isLoadingNewResults = !isFavouritesView && isPlaceholderData;
   const pageCount = data ? Math.ceil(data.totalCount / PAGE_SIZE) : 0;
 
   // Search once typing stops, and only with 3 or more characters
   const applySearch = useDebouncedCallback((text: string) => {
     const search = text.trim();
     setSearchChangedLast(true);
-    updateFilters({ search: search.length >= 3 ? search : '' });
+    onFiltersChange({ search: search.length >= 3 ? search : '' });
   }, 500);
 
   function handleSearchTextChange(text: string) {
@@ -43,12 +67,12 @@ export function LaunchesPage() {
 
   function handleYearChange(year: number | undefined) {
     setSearchChangedLast(false);
-    updateFilters({ year });
+    onFiltersChange({ year });
   }
 
   function handlePageChange(page: number) {
     setSearchChangedLast(false);
-    updateFilters({ page });
+    onFiltersChange({ page });
   }
 
   function clearFilters() {
@@ -56,11 +80,20 @@ export function LaunchesPage() {
     // Replaces a search still waiting to run, so it can't come back after the clear
     applySearch('');
     setSearchChangedLast(false);
-    updateFilters({ search: '', year: undefined });
+    onFiltersChange({ search: '', year: undefined });
   }
 
   let results: ReactNode;
-  if (data) {
+  if (isFavouritesView && favourites.length === 0) {
+    results = (
+      <StateMessage
+        title="No favourites yet"
+        message="Save a launch with its heart button to see it here."
+        actionLabel="Show all launches"
+        onAction={() => onViewChange('all')}
+      />
+    );
+  } else if (data) {
     results =
       data.launches.length > 0 ? (
         <LaunchGrid launches={data.launches} />
@@ -97,24 +130,26 @@ export function LaunchesPage() {
   return (
     <>
       <h1 className="mb-1.5 font-display text-[40px] font-semibold tracking-[-0.02em]">
-        SpaceX launches
+        {isFavouritesView ? 'Favourites' : 'SpaceX launches'}
       </h1>
       <p className="mb-7 text-text-muted">
-        Browse every mission, from Falcon 1 to Starship.
+        {isFavouritesView
+          ? 'The launches you saved, kept in this browser.'
+          : 'Browse every mission, from Falcon 1 to Starship.'}
       </p>
 
       <FilterBar
         searchText={searchText}
         year={filters.year}
-        isSearching={isPlaceholderData && searchChangedLast}
+        isSearching={isLoadingNewResults && searchChangedLast}
         onSearchTextChange={handleSearchTextChange}
         onYearChange={handleYearChange}
       />
 
-      {/* isPlaceholderData: the old results stay, faded, while new ones load */}
+      {/* The old results stay, faded, while new ones load */}
       <div
-        aria-busy={isPlaceholderData}
-        className={`transition-opacity ${isPlaceholderData ? 'opacity-50' : ''}`}
+        aria-busy={isLoadingNewResults}
+        className={`transition-opacity ${isLoadingNewResults ? 'opacity-50' : ''}`}
       >
         {results}
       </div>
