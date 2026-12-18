@@ -101,9 +101,13 @@ describe('App', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'SpaceX launches' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Loading launches');
+    expect(screen.getByText('Loading launches…')).toBeInTheDocument();
 
     const card = await screen.findByRole('article', { name: 'NROL-53' });
+    // Read out by screen readers
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Showing 1–1 of 1 launch',
+    );
     expect(within(card).getByText('2026')).toBeInTheDocument();
     expect(within(card).getByText('Success')).toBeInTheDocument();
     expect(
@@ -292,6 +296,8 @@ describe('App', () => {
     ).toBeInTheDocument();
     expect(lastRequestParams(fetchMock).get('offset')).toBe('12');
     expect(window.location.search).toBe('?page=2');
+    // Keyboard and screen reader users continue at the top of the new page
+    expect(screen.getByRole('region', { name: 'Launches' })).toHaveFocus();
   });
 
   it('opens the page from the URL and goes back to page 1 when the year changes', async () => {
