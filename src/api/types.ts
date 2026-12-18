@@ -12,7 +12,7 @@ export interface ApiLaunch {
   name: string;
   /** Launch date and time in UTC ("no earlier than") */
   net: string;
-  status: { abbrev: string } | null;
+  status: { id: number; abbrev: string } | null;
   image: string | null;
   mission: { name: string } | null;
   /** Only included with `mode=detailed`. Can be empty or hold several patches. */
