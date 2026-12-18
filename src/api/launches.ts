@@ -11,6 +11,8 @@ export const PAGE_SIZE = 12;
 export interface LaunchFilters {
   search: string;
   year?: number;
+  /** Starts at 1 */
+  page: number;
 }
 
 export interface LaunchPage {
@@ -21,7 +23,7 @@ export interface LaunchPage {
 
 /** The latest SpaceX launches up to now, newest first. */
 export async function getLaunches(
-  { search, year }: LaunchFilters,
+  { search, year, page }: LaunchFilters,
   signal?: AbortSignal,
 ): Promise<LaunchPage> {
   const params = new URLSearchParams({
@@ -32,6 +34,7 @@ export async function getLaunches(
     net__lte: new Date().toISOString(),
     ordering: '-net',
     limit: String(PAGE_SIZE),
+    offset: String((page - 1) * PAGE_SIZE),
   });
   if (search) {
     params.set('search', search);
