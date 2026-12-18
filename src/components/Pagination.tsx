@@ -74,7 +74,7 @@ export function Pagination({ page, pageCount, onPageChange }: Props) {
           <button
             type="button"
             aria-label="Next page"
-            disabled={page === pageCount}
+            disabled={page >= pageCount}
             onClick={() => onPageChange(page + 1)}
             className={ARROW_CLASSES}
           >
