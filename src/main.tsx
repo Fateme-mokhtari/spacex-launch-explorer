@@ -14,6 +14,8 @@ const queryClient = new QueryClient({
       // Launch data changes rarely and the API allows 15 requests per hour,
       // so loaded results are reused for 10 minutes
       staleTime: 10 * 60 * 1000,
+      // Also keep pages nobody is viewing for those 10 minutes; the default drops them after 5
+      gcTime: 10 * 60 * 1000,
       refetchOnWindowFocus: false,
     },
   },
