@@ -8,7 +8,7 @@ const apiLaunch: ApiLaunch = {
   id: '8fca9e92-5fe8-405e-8713-a4c9ccff9c95',
   name: 'Falcon 9 Block 5 | NROL-53',
   net: '2026-12-11T14:00:00Z',
-  status: { abbrev: 'Success' },
+  status: { id: 3, abbrev: 'Success' },
   image: 'https://example.com/nrol-53.jpg',
   mission: { name: 'NROL-53' },
   mission_patches: [{ image_url: 'https://example.com/nrol-53-patch.png' }],
@@ -21,7 +21,7 @@ describe('mapLaunch', () => {
       id: '8fca9e92-5fe8-405e-8713-a4c9ccff9c95',
       missionName: 'NROL-53',
       year: 2026,
-      status: 'Success',
+      status: { label: 'Success', outcome: 'success' },
       patchUrl: 'https://example.com/nrol-53-patch.png',
       imageUrl: 'https://example.com/nrol-53.jpg',
       location: 'Vandenberg SFB, CA, USA',
@@ -72,7 +72,27 @@ describe('mapLaunch', () => {
     expect(launch.year).toBe(2019);
   });
 
-  it('shows "Unknown" when the status is missing', () => {
-    expect(mapLaunch({ ...apiLaunch, status: null }).status).toBe('Unknown');
+  it('shows a missing status as "Unknown" and not final', () => {
+    expect(mapLaunch({ ...apiLaunch, status: null }).status).toEqual({
+      label: 'Unknown',
+      outcome: 'pending',
+    });
+  });
+
+  // Every status the API lists, plus an id it might add later
+  it.each([
+    [1, 'Go', 'pending'],
+    [2, 'TBD', 'pending'],
+    [3, 'Success', 'success'],
+    [4, 'Failure', 'failure'],
+    [5, 'Hold', 'pending'],
+    [6, 'In Flight', 'pending'],
+    [7, 'Partial Failure', 'partial-failure'],
+    [8, 'TBC', 'pending'],
+    [99, 'A new status', 'pending'],
+  ])('shows status %i as "%s" with the %s outcome', (id, abbrev, outcome) => {
+    const launch = mapLaunch({ ...apiLaunch, status: { id, abbrev } });
+
+    expect(launch.status).toEqual({ label: abbrev, outcome });
   });
 });
